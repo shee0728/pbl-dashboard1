@@ -4,6 +4,12 @@ import streamlit as st
 
 st.set_page_config(page_title="응급의료기관과 심뇌혈관질환 사망률", layout="wide")
 
+# 필터를 바꿔도 색이 바뀌지 않도록 색을 고정한다
+AGE_ORDER = ["낮음", "중간", "높음"]
+AGE_COLORS = {"낮음": "#90CAF9", "중간": "#1E88E5", "높음": "#0D2A6B"}
+ER_ORDER = ["없음", "있음"]
+ER_COLORS = {"없음": "#E53935", "있음": "#1E88E5"}
+
 
 @st.cache_data
 def load():
@@ -33,22 +39,33 @@ def chart_group(df):
         사망률=("심뇌혈관_사망률", "mean"), 기관=("응급의료기관수", "first"))
     u["집단"] = pd.cut(u["기관"], [-1, 0, 1, 999], labels=["0개", "1개", "2개 이상"])
     g = u.groupby("집단", observed=False)["사망률"].mean().reset_index()
-    return px.bar(g, x="집단", y="사망률", labels={"집단": "응급의료기관 수", "사망률": "평균 사망률(10만 명당)"})
+    # text_auto: 막대 위에 평균값을 표시해 보고서 숫자와 바로 비교할 수 있게 한다
+    return px.bar(g, x="집단", y="사망률", text_auto=".1f",
+                  labels={"집단": "응급의료기관 수", "사망률": "평균 사망률(10만 명당)"})
 
 
 def chart_scatter(df):
     u = df.groupby(["시도", "시군구"], as_index=False).agg(
         사망률=("심뇌혈관_사망률", "mean"), 응급10만=("응급10만", "first"), 고령=("고령비율", "first"))
-    u["고령인구 비율"] = pd.cut(u["고령"], [0, 20, 30, 100], labels=["낮음", "중간", "높음"])
+    u["고령인구 비율"] = pd.cut(u["고령"], [0, 20, 30, 100], labels=AGE_ORDER)
     return px.scatter(u, x="응급10만", y="사망률", color="고령인구 비율", hover_name="시군구",
+                      category_orders={"고령인구 비율": AGE_ORDER},
+                      color_discrete_map=AGE_COLORS,
                       labels={"응급10만": "10만 명당 응급의료기관 수", "사망률": "사망률(10만 명당)"})
 
 
 def chart_trend(df):
     d = df.assign(유무=df["응급의료기관수"].gt(0).map({True: "있음", False: "없음"}))
     g = d.groupby(["유무", "연도"], as_index=False)["심뇌혈관_사망률"].mean()
-    return px.line(g, x="연도", y="심뇌혈관_사망률", color="유무", markers=True,
-                   labels={"심뇌혈관_사망률": "평균 사망률(10만 명당)"})
+    fig = px.line(g, x="연도", y="심뇌혈관_사망률", color="유무", markers=True,
+                  category_orders={"유무": ER_ORDER},
+                  color_discrete_map=ER_COLORS,
+                  labels={"심뇌혈관_사망률": "평균 사망률(10만 명당)"})
+    # 2,023.5 같은 소수 눈금이 나오지 않게 연도를 정수로만 표시
+    fig.update_xaxes(dtick=1, tickformat="d")
+    # 세로축을 0부터 보이게 하려면 아래 줄의 주석(#)을 지운다
+    # fig.update_yaxes(rangemode="tozero")
+    return fig
 
 
 df = load()
